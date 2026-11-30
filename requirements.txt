@@ -1,0 +1,6 @@
+yt>=4.0
+numpy
+matplotlib
+scipy
+# only needed for FLASHPLOT2d_raytrace (laser ray data)
+tables

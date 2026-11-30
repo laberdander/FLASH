@@ -1,3 +1,12 @@
+"""
+Load FLASH HDF5 plot files with yt and turn them into NumPy arrays and matplotlib plots.
+
+FlashPlot2D handles 2D runs (cartesian x-y or cylindrical r-z),
+FlashPlot1D handles 1D runs. See README.md for examples.
+
+Units: positions in µm, time in ns; variables are converted with the
+*_scale factors in FlashPlot2D.var_dict (see README.md, "Variables").
+"""
 import yt
 import matplotlib
 from matplotlib import pyplot as plt
@@ -16,16 +25,20 @@ class FlashPlot2D:
     """
     Class handles FLASH plot files from 2D simulations.
     """
-    k_b = 8.617333262 * 1e-5
-    n_a = 6.02214076 * 1e23
+    k_b = 8.617333262 * 1e-5  # Boltzmann constant in eV/K, converts FLASH temperatures (K) to eV
+    n_a = 6.02214076 * 1e23  # Avogadro constant, converts dens*ye (mol/cm^3) to 1/cm^3
 
-    # Dictionary that contains the information about the different plot variables
+    # Information about the plot variables, keyed '<FLASH variable>_<what>':
+    #   _label   axis / colour bar label
+    #   _scale   factor applied to the FLASH value (unit conversion)
+    #   _numdens abundance field multiplied with dens*N_A to get a number density
+    # '<grid>_slice' is the yt coordinate used as x axis of 1D lineouts in a 2D run.
     var_dict = {
         'dens_label': 'material density ' + r'$\left(\frac{g}{cm^3}\right)$',
         'dens_scale': 1,
         'tele_label': 'electron temperature (eV)',
         'tele_scale': k_b,
-        'tion_label': 'electron temperature (eV)',
+        'tion_label': 'ion temperature (eV)',
         'tion_scale': k_b,
         'nele_label': 'electron density ' + r'$\left(\frac{1}{cm^3}\right)$',
         'nele_scale': n_a,
@@ -100,7 +113,6 @@ class FlashPlot2D:
         self.x_width = self.x_max - self.x_min
         # Create grid of position values with same dimensions as the sampling grid
         self.grid_style = grid
-        print(self.grid_style)
 
         # Change number of sample points in cylindrical case (needs to be odd)
         if grid == 'cylindrical' and n_r%2 == 0:
@@ -146,7 +158,11 @@ class FlashPlot2D:
         Takes a one dimensional slice parallel to x-axis at r=r_slice
         Resolution corresponds to simulation resolution.
 
+        The ray goes from -1 cm to +1 cm along the second axis (y or z), so the
+        domain must lie within that range.
+
         :param r_slice: float; Default: 0; r value in µm
+        :param z: float; Default: 0; third coordinate of the ray (for 3D data)
         :return: yt.data_objects; slice ray, still contains all plot variables
         """
         ds = self.ds
@@ -157,6 +173,9 @@ class FlashPlot2D:
         """
         Returns a grid with dimensions (xmax*self.scale, rmax*self.scale) that contains the 2D simulation results
 
+        Sampling is set by scale (points per µm) or by n_r and n_x from __init__.
+
+        :param z: float; Default: 0; position of the slice along the third axis (for 3D data)
         :return: yt.data_objects; grid with simulation data, still contains all plot variables
         """
         
@@ -213,6 +232,8 @@ class FlashPlot2D:
         :param frb: yt.data_objects; 2D grid produced by self.data_2d
         :param variable: string; variable indicates whether to get density data('dens'),
         electron temperature data ('tele'), or others
+        :param extended: bool; Default: False; mirror the data at r = 0 (cylindrical runs),
+        to be plotted on self.grid_extended
         :return: np.array; 2D numpy array that contains the simulation data of the given variable
         """
         if variable == 'nele' or variable == 'nion':
@@ -261,8 +282,9 @@ class FlashPlot2D:
         :param variable: string; variable indicates whether to get density data('dens'),
         electron temperature data ('tele'), or others
         :param ax: ax: matplotlib.axes.Axes; axes where the 2d graph is plotted to
+        :param extended: bool; Default: False; show the full r-z cross section by mirroring at r = 0
         :param kwargs: are given to ax.pcolormesh(,**kwargs) (for example norm=matplotlib.colors.LogNorm())
-        :return: matplotlib.axes.Axes
+        :return: (matplotlib.axes.Axes, QuadMesh returned by pcolormesh); a colour bar is added as well
         """
         data = self.data_numpy_2d(frb, variable, extended=extended)
         if extended:
@@ -349,6 +371,11 @@ class FlashPlot1D:
                   * np.array(ray_unsrtd['flash', self.var_dict[variable + '_numdens']][srt]) \
                   * self.var_dict[variable + '_scale']
             x = np.array(ray_unsrtd['index', 'x'][srt].in_units('um'))
+        elif variable == 'zavg':
+            ray = np.array(ray_unsrtd['flash', 'ye'][srt]) \
+                  / np.array(ray_unsrtd['flash', 'sumy'][srt]) \
+                  * self.var_dict[variable + '_scale']
+            x = np.array(ray_unsrtd['index', 'x'][srt].in_units('um'))
         else:
             ray = np.array(ray_unsrtd['flash', variable][srt]) * self.var_dict[variable + '_scale']
             x = np.array(ray_unsrtd['index', 'x'][srt].in_units('um'))
@@ -362,8 +389,6 @@ class FlashPlot1D:
         :param variable: string; variable indicates whether to get density data('dens'),
         electron temperature data ('tele'), or others
         :param ax: matplotlib.axes.Axes; axes where the 1d graph is plotted to
-        :param xmin: float; Default: 0; Minimum x-value (in µm)
-        :param xmax: float; Default: 300; Maximum x-value (in µm)
         :param kwargs: are given to ax.plot(,**kwargs)
         :return: matplotlib.axes.Axes
         """

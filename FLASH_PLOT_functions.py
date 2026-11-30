@@ -7,7 +7,7 @@ FLASHPLOT2d_analyse
     shock position, maximum pressure) and can annotate existing plots with them.
 FLASHPLOT2d_raytrace
     Reads the laser ray data (RayData) that FLASH's ray tracer writes into
-    the HDF5 output. Not working at the moment, see README "Known issues".
+    the HDF5 output (needs PyTables).
 
 All positions are in µm and all quantities in the units of
 FLASH_PLOT.FlashPlot2D.var_dict (g/cm^3, eV, 1/cm^3, Mbar).
@@ -194,8 +194,6 @@ class FLASHPLOT2d_raytrace:
 
     Each row of RayData is (ray tag, x, y, z, power). The rows are grouped by
     tag so that every ray becomes one path.
-
-    Note: needs PyTables (``import tables``), which this module does not import yet.
     """
 
     def __init__(self, filename):
@@ -211,47 +209,27 @@ class FLASHPLOT2d_raytrace:
         :return: (final_data, ray_number, loc_counter_array)
             final_data: np.array of shape (ray_number, max points per ray, 5),
                 columns (tag, x, y, z, power) in FLASH units (cm, erg/s);
-                unused entries of shorter rays are left uninitialised
+                unused entries of shorter rays are zero
             ray_number: int; number of rays
             loc_counter_array: list of int; number of points of each ray
         """
+        import tables  # PyTables, only needed here
         h5file = tables.open_file(self.file, "r")
         data = h5file.root.RayData[:, :]
         nrow = data.shape[0]
         h5file.close()
 
-        tags = data[:, 0]
-        indx = tags.argsort(kind='mergesort')
+        # Group the rows by ray tag (stable sort keeps each ray's points in order)
+        sorted_data = data[data[:, 0].argsort(kind='mergesort')]
+        _, loc_counter_array = np.unique(sorted_data[:, 0], return_counts=True)
+        loc_counter_array = [int(c) for c in loc_counter_array]
+        ray_number = len(loc_counter_array)
 
-        sorted_data = np.empty((nrow, 5))
-        for i in range(len(indx)):
-            sorted_data[i, :] = data[indx[i], :]
-        # print(sorted_data)
-        print(sorted_data.shape)
-        ray_number = 0
-        i_prev = 32.0
-        loc_counter = 0
-        loc_counter_array = []
-        for i in sorted_data[:, 0]:
-            if i != i_prev:
-                loc_counter_array.append(loc_counter)
-                # print('i            ' + str(i))
-                # print('i_prev       ' + str(i_prev))
-                ray_number += 1
-                i_prev = i
-                # print('loc_counter  ' + str(loc_counter))
-                loc_counter = 0
-            loc_counter += 1
-        print(len(loc_counter_array))
-        print(loc_counter_array)
-        final_data = np.empty((ray_number, max(loc_counter_array), 5))
-
+        final_data = np.zeros((ray_number, max(loc_counter_array), 5))
         f = 0
         for i in range(ray_number):
-            for j in range(loc_counter_array[i]):
-                final_data[i, j, :] = sorted_data[f+j, :]
+            final_data[i, :loc_counter_array[i], :] = sorted_data[f:f + loc_counter_array[i], :]
             f += loc_counter_array[i]
-        print(final_data.shape)
         return final_data, ray_number, loc_counter_array
 
 
@@ -259,7 +237,7 @@ class FLASHPLOT2d_raytrace:
         """
         3D scatter plot of all ray paths: x, y and power.
         """
-        final_data, ray_number, loc_counter_array = self.ray_data(self.file)
+        final_data, ray_number, loc_counter_array = self.ray_data()
         fig = plt.figure()
         ax = fig.add_subplot(projection='3d')
         for i in range(ray_number):

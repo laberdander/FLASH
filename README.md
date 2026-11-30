@@ -118,7 +118,7 @@ name. Labels and unit conversions come from `FlashPlot2D.var_dict`:
 | `tion` | ion temperature | eV (from K) |
 | `nele` | electron number density, `dens * ye * N_A` | 1/cm³ |
 | `nion` | ion number density, `dens * sumy * N_A` | 1/cm³ |
-| `zavg` | mean ionisation, `ye / sumy` (2D only) | – |
+| `zavg` | mean ionisation, `ye / sumy` | – |
 | `ye` | electrons per baryon (FLASH `ye`) | – |
 | `depo` | deposited laser energy | erg/g |
 | `pres` | pressure | Mbar (from Ba) |
@@ -145,14 +145,3 @@ flash_gui generates), add those too.
   cylindrical view).
 - All plot methods draw onto a matplotlib axis that you pass in, so several
   quantities or times can share one figure.
-
-## Known issues
-
-These are in the code today and are not fixed by this documentation:
-
-- `tion_label` reads "electron temperature" although it is the ion temperature.
-- `FlashPlot1D.data_numpy_1d` does not handle `zavg`.
-- `FLASHPLOT2d_raytrace` uses `tables` (PyTables) without importing it, and
-  `plot_rays` calls `self.ray_data(self.file)`, which raises a `TypeError`.
-  The class does not work as is.
-- `FlashPlot2D.__init__` prints the grid style on every load.

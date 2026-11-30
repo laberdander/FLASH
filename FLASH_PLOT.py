@@ -38,7 +38,7 @@ class FlashPlot2D:
         'dens_scale': 1,
         'tele_label': 'electron temperature (eV)',
         'tele_scale': k_b,
-        'tion_label': 'electron temperature (eV)',
+        'tion_label': 'ion temperature (eV)',
         'tion_scale': k_b,
         'nele_label': 'electron density ' + r'$\left(\frac{1}{cm^3}\right)$',
         'nele_scale': n_a,
@@ -113,7 +113,6 @@ class FlashPlot2D:
         self.x_width = self.x_max - self.x_min
         # Create grid of position values with same dimensions as the sampling grid
         self.grid_style = grid
-        print(self.grid_style)
 
         # Change number of sample points in cylindrical case (needs to be odd)
         if grid == 'cylindrical' and n_r%2 == 0:
@@ -370,6 +369,11 @@ class FlashPlot1D:
         if variable == 'nele' or variable == 'nion':
             ray = np.array(ray_unsrtd['flash', 'dens'][srt]) \
                   * np.array(ray_unsrtd['flash', self.var_dict[variable + '_numdens']][srt]) \
+                  * self.var_dict[variable + '_scale']
+            x = np.array(ray_unsrtd['index', 'x'][srt].in_units('um'))
+        elif variable == 'zavg':
+            ray = np.array(ray_unsrtd['flash', 'ye'][srt]) \
+                  / np.array(ray_unsrtd['flash', 'sumy'][srt]) \
                   * self.var_dict[variable + '_scale']
             x = np.array(ray_unsrtd['index', 'x'][srt].in_units('um'))
         else:
